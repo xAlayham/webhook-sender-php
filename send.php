@@ -25,16 +25,39 @@ $event = make_event();
 $body = json_encode($event, JSON_THROW_ON_ERROR);
 save_event($db, $event['event_id'], $url, $body);
 
-$result = send_attempt($url, $body, $config['DRIMIFY_SECRET']);
-record_attempt($db, $event['event_id'], 1, $result['code'], $result['error']);
-
-if ($result['code'] >= 200 && $result['code'] < 300) {
-    set_event_status($db, $event['event_id'], 'delivered', null);
-} else {
-    set_event_status($db, $event['event_id'], 'failed', $result['error']);
-}
-
 echo "Event: {$event['event_id']}\n";
 echo "URL:   {$url}\n";
-echo "Code:  {$result['code']}\n";
-echo 'Error: ' . ($result['error'] ?? 'none') . "\n";
+
+$delays = [2, 4];
+$maxAttempts = count($delays) + 1;
+
+for ($n = 1; $n <= $maxAttempts; $n++) {
+    $result = send_attempt($url, $body, $config['DRIMIFY_SECRET']);
+    $code = $result['code'];
+    record_attempt($db, $event['event_id'], $n, $code, $result['error']);
+    echo "Attempt {$n}: code {$code}, error: " . ($result['error'] ?? 'none') . "\n";
+
+    if ($code >= 200 && $code < 300) {
+        set_event_status($db, $event['event_id'], 'delivered', null);
+        echo "Status: delivered\n";
+        break;
+    }
+
+    if ($code >= 400 && $code < 500 && $code !== 429) {
+        $reason = "HTTP {$code}, not retried: {$result['error']}";
+        set_event_status($db, $event['event_id'], 'failed', $reason);
+        echo "Status: failed ({$reason})\n";
+        break;
+    }
+
+    if ($n === $maxAttempts) {
+        $reason = "Gave up after {$maxAttempts} attempts. Last error: {$result['error']}";
+        set_event_status($db, $event['event_id'], 'failed', $reason);
+        echo "Status: failed ({$reason})\n";
+        break;
+    }
+
+    $wait = $delays[$n - 1];
+    echo "Retrying in {$wait}s\n";
+    sleep($wait);
+}
