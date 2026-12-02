@@ -66,3 +66,24 @@ What I chose and why: send_attempt signs right before sending, using one timesta
 What I had to decide: one script or several files
 
 What I chose and why: each file does one job, and send.php ties them together. It meant I could test signing on its own without loading any network code, and when something failed I knew which file to look in. I split signing, config, event, sender and db, send.php ties them together.
+
+
+## 9. Storage
+What I chose and why: SQLite, in webhooks.db. It's built into PHP, needs no server, can be quiried. Two tables, because one event has many attempts: event holds the body, status and failure reason and attempt holds every send with its code and error. The event id is used as the primary key.
+
+
+## 10. What to retry
+
+What I choser and why: I retry when the same request could succeed later without changing anything: a 5xx, a timeout a connection error or a 429. A 401, 404 or other 4xx fail straight away, because it means the setup is wrong, so retrying would fail the same way and use up the rate limit. I also logged the reasons of the fail.
+
+Limitation: a 429 is retired on my delays. I don't read the Retry-After header yet.
+
+
+## 11. Attempts and delays:
+What I chose: 3 attempts, waiting 2 then 4 seconds. /flaky needs atleast 3 to succeed. /slow allows 3 requests a minute and each attempt there times out after 5 seconds, so 3 attempts stay within the limit. After measuring from real runs, an event gives up after 7 seconds on /fail and 21 seconds on /slow
+
+Limitation: no spare attempt on /flaky and in production i would retry for much longer.
+
+
+## 12. Same ID, new signature on retry
+What I chose: every attempt sends the same body with the same event ID, so the client can drop duplicates. After a timeout I can't know whether the client got it, so delivery is atleast once. Each attempt gets a new timestamp and signature, so a late retry isn't refused under the 5-minute rule.
