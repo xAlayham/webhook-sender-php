@@ -31,3 +31,38 @@ What I considered: PHPUnit, or a plain PHP script
 What I chose and why: a plain script, since its one function with a known answer. It checks the body is 256 bytes, the signature matches the briefs example exactly and it also  checks that changing one byte of the body gives a different signature.
 
 What went worng: One of my versions ran without errors but left out the dot so the signature was wrong. Both were caught by running the function against the example.
+
+## 4. How to load .env
+What I had to decide: how to get the secret, endpoint ID and base URL into the script without putting them in the code.
+
+What I considered: parse_ini_file (build into PHP and reads KEY="value" lines), vlucas/phpdotenv (through Composter, the usual library, but it would add Composer for one small job, which goes against my initial no-dependencies choice)
+
+What I chose and why: parse_ini_file. It's one line and needs nothing installed. load_config stops with a clear error if the file is missing, a mistake shows up straight away.
+
+How I checked it: it loads all three keys from my .env and a wrong path sends "Config file not found"
+
+
+## 5. generating events
+What I had to decide: making fake events and giving each a unique ID.
+
+What I considered: a UUId v4 or evt_ plus random hex. I also considered how many random bytes to use.
+
+What I chose: evt_ plus 16 hex characters from random_bytes(8). PHP has no built-in UUID function. Random 8 bytes make a collision practically impossible. I started with 4 bytes but made it larger, since the ID is the client's only protection against dupes. The ID is created once and reused on every retry, so a retry never looks like a ne wevent.
+
+
+## 6. Encoding the body once
+What I had to decide: when to turn the event into JSON.
+
+What I chose and why: encode once and reuse that exact string for signing, sending and retry. The signature covers exact bytes, so encoding twice could send different bytes from the ones I signed. JSON_THROW_ON_ERROR was used to stop the script instead of sending a false if encoding fails.
+
+
+## 7. Sending one attempt
+What i had to decide: what one send does and returns
+
+What I chose and why: send_attempt signs right before sending, using one timestamp for both the signature and the header so they always match. It times out after 5 seconds, with 2 to connect. It returns the status code, the curl error number and error message. This allows the retry logic to tell a timeout from a refused connection.
+
+
+## 8. Splitting into files
+What I had to decide: one script or several files
+
+What I chose and why: each file does one job, and send.php ties them together. It meant I could test signing on its own without loading any network code, and when something failed I knew which file to look in. I split signing, config, event, sender and db, send.php ties them together.
