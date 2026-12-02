@@ -28,5 +28,4 @@ What I kept, changed or threw away, and why: I ran it against /flaky, /fail and 
 What it was, and how I noticed: It estimated that a failing event would give up after about 25 seconds. I measured from the attempt time in my database and it showed 7 seconds on /fail and 21 on /slow. I used the measured numbers in DECISIONS.md
 
 ## Where I didn't use AI, and why
-```
 I wrote the signing function and its test, config.php, event.php, sender.php, db.php and the database code in send.php myself, with the AI reviewing them. I wanted to understand every part I'd be explaining. I also made the design decisions myself.
